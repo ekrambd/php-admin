@@ -1,0 +1,86 @@
+# --------------------------
+# LEMP + Laravel Setup Guide
+# --------------------------
+
+# 1. Update system
+sudo apt update
+
+# 2. Install phpMyAdmin
+sudo apt install phpmyadmin -y
+
+# 3. Install PHP & MySQL
+
+## For PHP 7.4
+sudo apt install software-properties-common -y
+sudo add-apt-repository ppa:ondrej/php -y
+sudo apt update
+sudo apt install -y php7.4 php7.4-fpm php7.4-mysql php7.4-cli php7.4-mbstring php7.4-xml php7.4-bcmath php7.4-curl php7.4-zip
+sudo apt install mysql-server -y
+
+## For latest PHP
+sudo apt install nginx mysql-server php php-fpm php-mysql php-cli php-mbstring php-xml php-bcmath php-curl unzip git composer -y
+
+# 4. Clone your Laravel project
+cd /var/www
+sudo git clone https://github.com/your-repo/your_project.git
+
+# 5. Set permissions
+sudo chown -R www-data:www-data /var/www/your_project
+sudo chmod -R 775 /var/www/your_project/storage /var/www/your_project/bootstrap/cache
+
+# 6. Install Laravel dependencies
+cd /var/www/your_project
+composer install --no-dev --optimize-autoloader
+cp .env.example .env
+nano .env   # update env variables
+php artisan key:generate
+
+# 7. Nginx configuration
+sudo nano /etc/nginx/sites-available/default
+# Example config:
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    root /var/www/your_project/public;
+    index index.php index.html;
+    server_name _;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    }
+
+    location /phpmyadmin/ {
+        root /usr/share/;
+        index index.php index.html;
+        location ~ \.php$ {
+            include snippets/fastcgi-php.conf;
+            fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        }
+    }
+}
+
+# Test & reload Nginx
+sudo nginx -t
+sudo systemctl reload nginx
+
+# 8. MySQL root password
+ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY 'YourStrongRootPassword';
+FLUSH PRIVILEGES;
+EXIT;
+
+# 9. SSL with Certbot
+sudo apt install certbot python3-certbot-nginx -y
+sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com
+sudo certbot renew --dry-run   # test auto-renewal
+
+# 10. Optional: Remove Everything
+sudo systemctl stop mysql apache2 php8*.fpm
+sudo apt purge mysql-server mysql-client mysql-common mysql-server-core-* mysql-client-core-* phpmyadmin apache2 apache2-utils apache2-bin apache2.2-common -y
+sudo rm -rf /etc/mysql /var/lib/mysql /var/log/mysql* /usr/share/mysql /usr/share/phpmyadmin /etc/phpmyadmin /etc/apache2
+sudo apt autoremove -y
+sudo apt autoclean

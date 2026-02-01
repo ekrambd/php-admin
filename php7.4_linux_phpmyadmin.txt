@@ -1,0 +1,74 @@
+##############################
+# phpMyAdmin Setup on PHP 7.4
+# Ubuntu + Nginx
+##############################
+
+# 1. Update system and add PHP repository
+sudo apt update
+sudo apt install -y software-properties-common
+sudo add-apt-repository ppa:ondrej/php
+sudo apt update
+sudo apt install -y unzip
+
+# 2. Install PHP 7.4 and required extensions
+sudo apt install -y php7.4 php7.4-fpm php7.4-mysql php7.4-mbstring php7.4-xml php7.4-curl php7.4-zip php7.4-bcmath php7.4-cli
+
+# 3. Check PHP-FPM socket
+ls /run/php/
+# (e.g., php7.4-fpm.sock)
+
+# 4. Download and extract phpMyAdmin
+cd /usr/share
+sudo unzip phpMyAdmin-5.1.1-all-languages.zip
+sudo mv phpMyAdmin-5.1.1-all-languages phpmyadmin
+
+# 5. Set permissions
+sudo chown -R www-data:www-data /usr/share/phpmyadmin
+sudo chmod -R 755 /usr/share/phpmyadmin
+
+# 6. Configure Nginx
+sudo nano /etc/nginx/sites-available/default
+
+# Example configuration:
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    root /var/www/php-admin;
+    index index.php index.html index.htm;
+    server_name _;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php7.4-fpm.sock;
+    }
+
+    location /phpmyadmin {
+        root /usr/share;
+        index index.php index.html index.htm;
+
+        location ~ ^/phpmyadmin/(.+\.php)$ {
+            fastcgi_split_path_info ^(.+\.php)(/.+)$;
+            include snippets/fastcgi-php.conf;
+            fastcgi_pass unix:/run/php/php7.4-fpm.sock;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        }
+
+        location ~* ^/phpmyadmin/(.+\.(css|js|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf))$ {
+            access_log off;
+            log_not_found off;
+        }
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}
+
+# 7. Test Nginx config and reload
+sudo nginx -t
+sudo systemctl reload nginx
